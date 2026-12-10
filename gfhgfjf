@@ -485,11 +485,13 @@ body{background:var(--bg);color:var(--text);padding-bottom:90px;-webkit-tap-high
 .claim-flying-coin {position: fixed;font-size: 1.8rem;z-index: 999999;pointer-events: none;transition: transform 1.1s cubic-bezier(.3,0,.3,1), opacity 1.1s ease;will-change: transform, opacity;}
 .pkg-active-overlay {position: absolute;inset: 0;background: rgba(255, 255, 255, 0.5);backdrop-filter: blur(5px);z-index: 10;display: flex;flex-direction: column;align-items: center;justify-content: center;border-radius: 24px;padding: 20px;transition: all 0.3s ease;}
 .pkg-active-overlay .basket-wrap {background: linear-gradient(135deg, #fef9c3, #fef3c7);border-radius: 16px;padding: 15px 10px;border: 1.5px dashed #fbbf24;text-align: center;position: relative;width: 90%;max-width: 220px;box-shadow: 0 8px 20px rgba(243,156,18,.15);}
+/* ===== AUTH SCREEN CSS ===== */
+.auth-screen {position:fixed; inset:0; z-index:20000; background:linear-gradient(135deg,#4b3ee0,#6C5CE7,#A29BFE); display:none; align-items:center; justify-content:center; padding:20px; overflow-y:auto; font-family:'Poppins',sans-serif;}
 </style>
 </head>
 <body>
-    <!-- 🔴 ১. Login/Register UI -->
-    <div id="authScreen" style="position:fixed; inset:0; z-index:20000; background:linear-gradient(135deg,#4b3ee0,#6C5CE7,#A29BFE); display:flex; align-items:center; justify-content:center; padding:20px; overflow-y:auto; font-family:'Poppins',sans-serif;">
+    <!-- 🔴 LOGIN / REGISTER UI -->
+    <div id="authScreen" class="auth-screen">
         <div style="width:100%; max-width:400px; background:#fff; border-radius:24px; padding:28px 24px; box-shadow:0 30px 80px rgba(0,0,0,.4);">
             <div style="text-align:center; margin-bottom:20px;">
                 <div style="width:70px; height:70px; margin:0 auto 12px; background:linear-gradient(135deg,#6C5CE7,#A29BFE); border-radius:20px; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.8rem; box-shadow:0 12px 30px rgba(108,92,231,.4);"><i class="fas fa-bolt"></i></div>
@@ -516,7 +518,8 @@ body{background:var(--bg);color:var(--text);padding-bottom:90px;-webkit-tap-high
             <div id="authMsg" style="margin-top:14px; padding:10px 14px; border-radius:10px; font-size:.8rem; font-weight:700; text-align:center; display:none;"></div>
         </div>
     </div>
-    <!-- 🔴 ২. Main App UI -->
+
+    <!-- 🔴 Main App UI -->
     <div id="adminSlider" class="admin-slider">
         <div class="as-icon"><i class="fas fa-crown"></i></div>
         <div class="as-content"><div class="as-title">🎉 এডমিন হতে চান?</div><div class="as-sub">Apply now to become an admin</div></div>
@@ -880,16 +883,7 @@ firebase.initializeApp(firebaseConfig);
 const db = firebase.database();
 const auth = firebase.auth();
 
-const IMGBB_API_KEY = "bc5a5bca9a50833046600a2cc94de6c6";
-const TASK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-const REFERRAL_CLAIM_MIN = 10;
-const REFERRAL_BONUS_CLAIM_MIN = 100;
-const HISTORY_LIMIT = 25;
-const REFERRAL_REFRESH_INTERVAL = 15000;
-const LAST_ACTIVE_INTERVAL_MS = 3 * 60 * 1000;
-const PACKAGE_CLAIM_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-// Mock for tg object (Telegram free)
+// Telegram Haptic Mock (যাতে আপনার আগের কোডগুলো এরর না দেয়)
 const tg = {
     HapticFeedback: {
         impactOccurred: function(){ try { if(navigator.vibrate) navigator.vibrate(15); } catch(e){} },
@@ -901,50 +895,8 @@ const tg = {
 };
 
 let tgUser = null; 
-let isOnline = navigator.onLine;
-let maintenanceTimer = null;
-let validReferralCount = 0;
-let periodicRecheckInterval = null, referralRefreshInterval = null;
-let isRechecking = false;
-let cooldownTimerInterval = null, taskExpiryTickerInterval = null;
-let lastActiveInterval = null;
-let liveCountdownInterval = null;
 
-let taskState = { taskId: null, task: null, type: 'text', submitting: false };
-let userSubmissionsCache = {};
-let currentRefTab = 'total';
-let allReferralDataCache = { all: [], qualified: [] };
-let isUserAdmin = false;
-let adminSliderShowTimer = null, adminSliderHideTimer = null, adminSliderLoopTimer = null;
-let allPackagesCache = {}, userPackagesListener = null, selectedPkgForBuy = null;
-let chatMessagesListener = null, chatUnreadListener = null, chatTypingListener = null, chatSelectedFile = null;
-
-let currentDepositStep = 1;
-let depositSelectedMethod = '';
-let depositSelectedAmount = 0;
-
-let REF_COMMISSION_RATE = 2;
-let withdrawLevels = [];
-
-let appState = {
-    user: {
-        balance: 0, adBalance: 0, referralBalance: 0, referralBonusBalance: 0,
-        totalEarned: 0, referrals: 0, activePackageCount: 0,
-        taskHistory: {}, withdrawCount: 0, referredUsers: {}, verifiedChannels: {},
-        totalCommission: 0, commissionHistory: {}, referredBy: null,
-        dailyBonusDate: '', taskStatuses: {}, taskCooldowns: {},
-        claimHistory: {}, pendingConversions: {}
-    },
-    config: { newTasks: {}, depositPayment: {}, packages: {} },
-    userPackages: {}
-};
-
-const SPECIAL_TASK_TYPES = ['survey', 'youtube_video_view', 'voice', 'audio', 'voice_recording', 'image', 'image_upload', 'text', 'text_writing'];
-const COOLDOWN_TASK_TYPES = ['survey', 'youtube_video_view'];
-
-/* =========================================================
-   === AUTH LOGIC
-   ========================================================= */
+// === Auth UI Logic ===
 function switchAuthTab(tab) {
     const loginBtn = document.getElementById('tabLoginBtn');
     const regBtn = document.getElementById('tabRegisterBtn');
@@ -1016,7 +968,6 @@ async function doRegister() {
         }
 
         showAuthMsg('✅ Account তৈরি হয়েছে!', 'success');
-        
     } catch(err) {
         showAuthMsg('❌ ' + err.message, 'error');
         btn.disabled = false; btn.innerHTML = '<i class="fas fa-user-plus"></i> Create Account';
@@ -1046,6 +997,7 @@ function doLogout() {
     auth.signOut().then(() => { location.reload(); });
 }
 
+// === Auth State Listener (অ্যাপের মূল চালিকাশক্তি) ===
 auth.onAuthStateChanged(user => {
     const loader = document.getElementById('loader');
     const authScreen = document.getElementById('authScreen');
@@ -1059,8 +1011,6 @@ auth.onAuthStateChanged(user => {
         
         if (typeof initUserListener === 'function') {
             try { initUserListener(); } catch(e) { console.log(e); }
-        } else if(typeof bootApp === 'function'){
-            try { bootApp(); } catch(e){ console.log(e); }
         }
     } else {
         tgUser = null;
@@ -1069,9 +1019,83 @@ auth.onAuthStateChanged(user => {
         if (authScreen) authScreen.style.display = 'flex';
     }
 });
+</script>
+<script>
+/* =========================================================
+   === GLOBAL SAFETY GUARDS
+   ========================================================= */
+(function() {
+    window.__loaderFailsafe = setTimeout(function() {
+        try {
+            const loader = document.getElementById('loader');
+            if (loader && loader.style.display !== 'none') {
+                loader.style.display = 'none';
+                const blocked = ['maintenanceOverlay','bannedOverlay','offlineOverlay'].some(function(id){
+                    const o = document.getElementById(id);
+                    return o && o.classList.contains('active');
+                });
+                if (!blocked) { const app = document.getElementById('app'); if (app) app.style.display = 'block'; }
+                if (!navigator.onLine) { const off = document.getElementById('offlineOverlay'); if (off) off.classList.add('active'); }
+            }
+        } catch(e) { console.error(e); }
+    }, 20000);
+    window.addEventListener('error', function(ev) { console.error('[GLOBAL ERROR]', ev.message); });
+    window.addEventListener('unhandledrejection', function(ev) { console.error('[UNHANDLED]', ev.reason); });
+})();
+
+const IMGBB_API_KEY = "bc5a5bca9a50833046600a2cc94de6c6";
+const TASK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const REFERRAL_CLAIM_MIN = 10;
+const REFERRAL_BONUS_CLAIM_MIN = 100;
+const HISTORY_LIMIT = 25;
+const REFERRAL_REFRESH_INTERVAL = 15000;
+const LAST_ACTIVE_INTERVAL_MS = 3 * 60 * 1000;
+const PACKAGE_CLAIM_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+let REF_COMMISSION_RATE = 2;
+let withdrawLevels = [];
+
+let appState = {
+    user: {
+        balance: 0, adBalance: 0, referralBalance: 0, referralBonusBalance: 0,
+        totalEarned: 0, referrals: 0, activePackageCount: 0,
+        taskHistory: {}, withdrawCount: 0, referredUsers: {}, verifiedChannels: {},
+        totalCommission: 0, commissionHistory: {}, referredBy: null,
+        dailyBonusDate: '', taskStatuses: {}, taskCooldowns: {},
+        claimHistory: {}, pendingConversions: {}
+    },
+    config: { newTasks: {}, depositPayment: {}, packages: {} },
+    userPackages: {}
+};
+
+let isBooted = false;
+let isOnline = navigator.onLine;
+let maintenanceTimer = null;
+let validReferralCount = 0;
+let periodicRecheckInterval = null, referralRefreshInterval = null;
+let isRechecking = false;
+let cooldownTimerInterval = null, taskExpiryTickerInterval = null;
+let lastActiveInterval = null;
+let liveCountdownInterval = null;
+
+let taskState = { taskId: null, task: null, type: 'text', submitting: false };
+let userSubmissionsCache = {};
+let currentRefTab = 'total';
+let allReferralDataCache = { all: [], qualified: [] };
+let isUserAdmin = false;
+let adminSliderShowTimer = null, adminSliderHideTimer = null, adminSliderLoopTimer = null;
+let allPackagesCache = {}, userPackagesListener = null, selectedPkgForBuy = null;
+let chatMessagesListener = null, chatUnreadListener = null, chatTypingListener = null, chatSelectedFile = null;
+
+let currentDepositStep = 1;
+let depositSelectedMethod = '';
+let depositSelectedAmount = 0;
+
+const SPECIAL_TASK_TYPES = ['survey', 'youtube_video_view', 'voice', 'audio', 'voice_recording', 'image', 'image_upload', 'text', 'text_writing'];
+const COOLDOWN_TASK_TYPES = ['survey', 'youtube_video_view'];
 
 /* =========================================================
-   === UTILITY & REST OF THE APP LOGIC
+   === UTILITY
    ========================================================= */
 function isScreenshotTask(type) { const t = String(type || '').toLowerCase(); if (!t) return false; return !SPECIAL_TASK_TYPES.includes(t); }
 function hasCooldown(type) { return COOLDOWN_TASK_TYPES.includes(String(type || '').toLowerCase()); }
@@ -1091,39 +1115,28 @@ function fmtHHMMSS(ms) {
     return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
 }
 
-function getRefLink() {
-    return tgUser ? tgUser.id.substring(0, 8) : ''; 
-}
-
-function copyShareLink() {
-    const code = getRefLink();
-    const text = '🎉 Earn Wallet এ join করুন!\n\nReferral Code: ' + code;
-    navigator.clipboard.writeText(text).then(() => toast('✅ Referral Code কপি হয়েছে!')).catch(()=>{
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        try { document.execCommand('copy'); toast('✅ কপি!'); } catch(e) {}
-        document.body.removeChild(ta);
-    });
-}
-
-function shareViaWhatsApp() {
-    const code = getRefLink();
-    const msg = '🎉 Earn Wallet এ join করুন!\n\nReferral Code: *' + code + '*\n\nApp download করে code টি দিন।';
-    window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
-}
-
-function openShareModal() { 
-    const link = getRefLink(); 
-    const inputEl = document.getElementById('shareLinkInput'); 
-    if (inputEl) inputEl.textContent = 'Referral Code: ' + link; 
-    document.getElementById('shareModal').classList.add('active'); 
-    document.body.style.overflow = 'hidden'; 
-}
+// ==========================================
+// Referral Logic Updated for Firebase Auth
+// ==========================================
+function updateLastActive() { if (!tgUser || !tgUser.id || !isOnline) return; fireAsync(db.ref('users/' + tgUser.id + '/lastActive').set(Date.now())); }
+function getRefLink() { return tgUser ? tgUser.id.substring(0, 8) : ''; }
+function openShareModal() { const link = getRefLink(); const inputEl = document.getElementById('shareLinkInput'); if (inputEl) inputEl.textContent = 'Referral Code: ' + link; document.getElementById('shareModal').classList.add('active'); document.body.style.overflow = 'hidden'; }
 function closeShareModal() { document.getElementById('shareModal').classList.remove('active'); document.body.style.overflow = ''; }
+function copyShareLink() { 
+    const code = getRefLink(); 
+    const text = '🎉 Earn Wallet এ join করুন!\n\nReferral Code: ' + code;
+    navigator.clipboard.writeText(text).then(() => toast('✅ Referral Code কপি হয়েছে!')).catch(() => { 
+        const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('✅ কপি!'); } catch(e) {} document.body.removeChild(ta); 
+    }); 
+}
+function shareViaWhatsApp() { const code = getRefLink(); window.open('https://wa.me/?text=' + encodeURIComponent('🎉 Earn Wallet এ join করুন!\n\nReferral Code: ' + code), '_blank'); }
+function shareViaTelegram() { const code = getRefLink(); const url = 'https://t.me/share/url?url=' + encodeURIComponent('Earn Wallet') + '&text=' + encodeURIComponent('🎉 Join with code: ' + code); window.open(url, '_blank'); }
+function shareViaMessenger() { const code = getRefLink(); window.open('https://www.facebook.com/dialog/send?link=' + encodeURIComponent('https://earnwallet.com') + '&app_id=1234567890&redirect_uri=' + encodeURIComponent('https://earnwallet.com'), '_blank'); }
+function shareViaFacebook() { shareViaMessenger(); }
 
-/* আপনার আগের বাকি সব ফাংশন এখান থেকে চলবে, যেহেতু tgUser.id এখন uid হয়ে গেছে, তাই সব ঠিকমতো কাজ করবে। */
+/* ⚠️ এখানে আপনার আগের কোডের বাকি সব ফাংশন (Task, Chat, Package ইত্যাদি) বসিয়ে দেবেন। 
+   যেহেতু আপনার দেওয়া কোডটি মাঝপথে কেটে গিয়েছিল, তাই বাকি ফাংশনগুলো আপনি এখানে পেস্ট করবেন।
+*/
 </script>
 </body>
 </html>
